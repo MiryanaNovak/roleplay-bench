@@ -167,6 +167,23 @@ def history(db, slot):
     return data
 
 
+def status_table(rows):
+    headers = ("Sample", "Scene", "Config", "Rep", "State", "Attempt", "Grades")
+    data = [(str(r["sample"]), r["scene"], r["variant"], str(r["rep"]),
+             r["state"], "-" if r["attempt"] is None else str(r["attempt"]),
+             str(r["grades"])) for r in rows]
+    if not data:
+        return "No matching samples."
+    widths = [max(map(len, col)) for col in zip(headers, *data)]
+
+    def line(values):
+        return " | ".join(value.rjust(width) if i in (0, 3, 5, 6) else value.ljust(width)
+                          for i, (value, width) in enumerate(zip(values, widths)))
+
+    divider = "-+-".join("-" * width for width in widths)
+    return "\n".join([line(headers), divider, *map(line, data)])
+
+
 def matrix(rows):
     cells = {}
     for row in rows:
@@ -222,11 +239,12 @@ def main():
                         print("graded/completed/planned   (- = outside plan)")
                         print(matrix(rows))
                         return
-                    print("sample scene config repetition state attempt grades")
+                    visible = []
                     for r in rows:
                         if not a.filter or r["state"]==a.filter or (
                             a.filter=="ungraded" and r["state"]=="result" and not r["grades"]):
-                            print(*r.values())
+                            visible.append(r)
+                    print(status_table(visible))
                     print(len(rows),"planned,",sum(r["state"]=="result" for r in rows),
                           "completed,",sum(bool(r["grades"]) for r in rows),"graded")
                     return
