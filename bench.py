@@ -1,11 +1,13 @@
-"""Offline roleplay experiment ledger. All writes are append-only."""
+"""RPBench roleplay experiment ledger and OpenRouter runner."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import sys
 from contextlib import closing
 import yaml
+import runner
 
 
 class Loader(yaml.SafeLoader):
@@ -40,7 +42,7 @@ def connect(path):
     db.execute("PRAGMA recursive_triggers=ON")
     db.execute("PRAGMA synchronous=FULL")
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1):
+    if version not in (0, 1, 2):
         raise ValueError("Unsupported database version")
     if version == 0:
         if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
@@ -52,6 +54,19 @@ def connect(path):
                 schema += f"""CREATE TRIGGER IF NOT EXISTS protect_{table}_{action}
                 BEFORE {action} ON {table} BEGIN SELECT RAISE(ABORT,'immutable'); END;"""
         db.executescript("BEGIN IMMEDIATE;"+schema+"PRAGMA user_version=1; COMMIT;")
+    if version < 2:
+        if version == 1:
+            require(db.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('snapshot','plan','sample','target','attempt','grade')").fetchone()[0]==6, "Unrecognized v1 database")
+            from uuid import uuid4
+            save = str(path)+".v1-"+uuid4().hex+".bak"
+            backup(db, save)
+            print("Pre-upgrade backup:", save, file=sys.stderr)
+        sql = Path(__file__).with_name("worker.sql").read_text()
+        for table in ("dispatch","receipt"):
+            for action in ("UPDATE","DELETE"):
+                sql += f"""CREATE TRIGGER IF NOT EXISTS protect_{table}_{action}
+                BEFORE {action} ON {table} BEGIN SELECT RAISE(ABORT,'immutable'); END;"""
+        db.executescript("BEGIN IMMEDIATE;"+sql+"PRAGMA user_version=2; COMMIT;")
     return db
 
 
@@ -101,6 +116,7 @@ def plan(db, m):
 def record(db, slot, state, raw):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        require(not db.execute("SELECT 1 FROM pending_send WHERE sample=?", (slot,)).fetchone(), "Pending dispatch. Stop worker and recover first.")
         require(not db.execute("SELECT 1 FROM attempt WHERE sample=? AND state='result'",
                                (slot,)).fetchone(), "Already completed. Use another repetition.")
         return db.execute("INSERT INTO attempt(sample,state,raw) VALUES(?,?,?)",
@@ -124,7 +140,7 @@ def grade(db, name, slot, evaluator, raw):
 
 def coverage(db,name,evaluator=None):
     rows = db.execute("""SELECT t.sample,t.scene,t.variant,s.rep,
-        coalesce(a.state,'missing') AS state,a.id AS attempt,
+        CASE WHEN EXISTS(SELECT 1 FROM pending_send WHERE sample=t.sample) THEN 'pending' ELSE coalesce(a.state,'missing') END AS state,a.id AS attempt,
         (SELECT count(*) FROM grade g JOIN snapshot e ON e.id=g.evaluator
          WHERE g.result=a.id AND g.rubric=t.rubric AND (? IS NULL OR e.body=?)) AS grades
         FROM target t JOIN sample s ON s.id=t.sample
@@ -164,6 +180,8 @@ def history(db, slot):
     data["grades"] = [dict(r) for r in db.execute("""SELECT g.*,e.body AS reviewer,r.body AS criteria
         FROM grade g JOIN snapshot e ON g.evaluator=e.id JOIN snapshot r ON g.rubric=r.id
         JOIN attempt a ON g.result=a.id WHERE a.sample=? ORDER BY g.id""",(slot,))]
+    data["requests"] = [dict(r) for r in db.execute("""SELECT d.*,r.attempt,r.http_status,r.seconds,r.cost_usd,r.note
+        FROM dispatch d LEFT JOIN receipt r ON d.id=r.dispatch WHERE d.sample=? ORDER BY d.id""",(slot,))]
     return data
 
 
@@ -215,12 +233,15 @@ def main():
         if cmd in ("status","matrix"):
             sub.add_argument("--evaluator")
         if cmd=="status":
-            sub.add_argument("--filter",choices=["missing","ungraded","error","unknown"])
+            sub.add_argument("--filter",choices=["missing","pending","ungraded","error","unknown"])
+    runner.arguments(commands)
     a = parser.parse_args()
     try:
         require(a.cmd=="plan" or Path(a.db).is_file(),"Database missing. Import a plan first.")
         with closing(connect(a.db)) as db:
             match a.cmd:
+                case "generate" | "recover" | "spend":
+                    out = runner.run(db,a)
                 case "plan": out = plan(db,load(a.file))
                 case "plans": out = [dict(r) for r in db.execute("SELECT * FROM plan")]
                 case "manifest":
@@ -249,6 +270,8 @@ def main():
                           "completed,",sum(bool(r["grades"]) for r in rows),"graded")
                     return
             print(json.dumps(out,indent=2,ensure_ascii=False,default=lambda b:b.decode("utf8","replace")))
+            if a.cmd=="generate" and out.get("stop"):
+                raise SystemExit(2)
     except (ValueError,TypeError,KeyError,OSError,sqlite3.Error,yaml.YAMLError) as exc:
         parser.error(str(exc))
 

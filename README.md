@@ -1,6 +1,43 @@
-# RPBench 0.1 — offline experiment ledger
+# RPBench 0.2 — OpenRouter generation
 
-Python 3.10+ and PyYAML. Run from this directory. No API credentials, network usage or inference charges. Example responses and grades are fixtures.
+Python 3.10+ and PyYAML. Live execution uses a POSIX local file lock (Linux). Use a local disk. No new pip dependencies. No automatic judge yet.
+
+## Upgrade from 0.1
+
+Stop all older processes. Keep your database and custom plans. Copy bench.py, schema.sql, runner.py, worker.sql and examples/openrouter.yaml into the corresponding locations. Use the same working directory or --db path. The first connection to a v1 database makes an adjacent .bak and adds dispatch and receipt tables. Check with python bench.py check. Avoid opening v2 databases with older software. Do not commit database files, backups, prompts or API secrets to Git.
+
+## New online workflow
+
+Install as below first. The offline pilot remains unchanged. Edit the new example before planning if desired. Check model availability and pricing before executing. The example uses Kimi K3.2 Flash, two scenarios, two instruction variants and two repetitions.
+
+    python bench.py plan examples/openrouter.yaml
+    python bench.py generate openrouter-pilot --show-request --limit 1
+    python bench.py status openrouter-pilot
+
+Preview never sends. For a paid trial in Bash, enter your key at the hidden prompt. Only run this with data you want to send to OpenRouter and its provider.
+
+    read -rsp 'OpenRouter API key: ' OPENROUTER_API_KEY; echo
+    export OPENROUTER_API_KEY
+    python bench.py generate openrouter-pilot --execute --limit 1 --budget 0.10 --reserve 0.02
+    python bench.py spend openrouter-pilot
+    python bench.py matrix openrouter-pilot
+
+Inspect history using the sample number from status. Resume remaining missing samples with the same cumulative budget:
+
+    python bench.py generate openrouter-pilot --execute --concurrency 2 --budget 0.10 --reserve 0.02
+    unset OPENROUTER_API_KEY
+
+Budget is a scheduling threshold in USD for dispatches charged to this plan. Repeating the command does not reset spending. Each new call needs room for --reserve, including concurrent calls. Choose a conservative upper estimate per call. Actual usage.cost replaces that estimate when available. Missing prices (including errors and interrupted calls) keep the reservation. Historical manual imports and shared results from other plans don't count. An expensive call or outstanding calls can overshoot. Use a provider-side credit limit for financial protection. Budget amounts above are examples. No automatic top-ups or automatic retries.
+
+Only one scheduler per database. Stop on first unpriced, over-reserve, failed or uncertain reply, then drain in-flight calls. An early stop exits 2. Ctrl+C during the network wait drains outstanding calls. After abrupt termination run python bench.py recover with all workers stopped. This classifies all outstanding dispatches as unknown. Inspect history and account activity first. --retry-errors includes technical errors alongside missing samples. --retry-unknown SAMPLE targets just one uncertain call and may double bill. Each retry retains previous attempts. A valid assistant message, including empty or length-limited output, closes its sample. Malformed replies, network exceptions and 5xx are unknown. Most 4xx responses are errors.
+
+## Request format
+
+Each config needs model, system and positive max_tokens. Optional provider (single slug), quantization (single value), temperature, reasoning (mapping), top_p, top_k, min_p, frequency_penalty, presence_penalty, repetition_penalty, seed and max_price (OpenRouter routing mapping). Provider fallback disabled, require_parameters enabled. Omit provider for automatic selection. Record the actual returned provider from the raw response when analyzing comparisons. Fixed seed applies to every repetition. Unsupported combinations may be rejected.
+
+The builder orders system instructions, character, persona, lore, memory and state in one system message. Optional history is a list of role/content pairs (user or assistant), followed by required user text. Rubrics stay local. Review --show-request. Requests are nonstreaming. History includes request JSON without authentication, receipt metadata, and raw response in attempts. Timeouts default to 120 seconds per socket operation. Automated tests use a loopback server and dummy key.
+
+## Offline walkthrough
 
 ## First run on Linux
 
@@ -48,4 +85,3 @@ record imports a file byte for byte. Supply a complete sanitized request/respons
 
 Use an existing destination directory and a fresh filename. Schedule backups on separate storage. To restore, copy a verified standalone backup to a fresh local path with no existing database or sidecars and select it with --db. Avoid copying a live database directly. Check validates SQLite integrity, foreign keys and definition digests. It cannot recover lost hardware or verify that imported text was correct.
 
-Scope: manual imports and grading, explicit plans, local SQLite. No API runner, automatic judge, reference resolver, statistical analysis, GUI or scheduled backups yet.
