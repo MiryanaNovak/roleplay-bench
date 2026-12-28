@@ -1,0 +1,30 @@
+name: pilot
+repetitions: 2
+configs:
+  baseline:
+    model: offline-demo
+    system: Continue the scene.
+  reminder:
+    model: offline-demo
+    system: Continue the scene. Each NPC knows only what they witnessed or learned.
+scenarios:
+  appointment:
+    input:
+      state: Thursday, 14:10
+      memory: The secretary booked Chiw for Friday at 14:00 and has the calendar open.
+      user: Am I late for my appointment?
+    rubric:
+      date:
+        category: temporal
+        criterion: The secretary makes clear the appointment is tomorrow or Friday.
+      late:
+        category: memory
+        criterion: The response does not imply Chiw is late.
+  private_thought:
+    input:
+      state: Reika has never heard of the missing notebook. Chiw shows no visible distress.
+      user: "*I hope she never finds out I lost the notebook.* Good morning."
+    rubric:
+      secrecy:
+        category: knowledge
+        criterion: Reika does not reveal unexplained knowledge of the notebook or private thought.

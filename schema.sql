@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS snapshot(
+ id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plan(
+ name TEXT PRIMARY KEY, manifest TEXT NOT NULL REFERENCES snapshot,
+ created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS sample(
+ id INTEGER PRIMARY KEY, scenario TEXT NOT NULL REFERENCES snapshot,
+ config TEXT NOT NULL REFERENCES snapshot, pool TEXT NOT NULL,
+ rep INTEGER NOT NULL CHECK(rep>0), UNIQUE(scenario,config,pool,rep));
+CREATE TABLE IF NOT EXISTS target(
+ plan TEXT REFERENCES plan, scene TEXT, variant TEXT, sample INTEGER REFERENCES sample,
+ rubric TEXT NOT NULL REFERENCES snapshot, PRIMARY KEY(plan,sample));
+CREATE TABLE IF NOT EXISTS attempt(
+ id INTEGER PRIMARY KEY, sample INTEGER NOT NULL REFERENCES sample,
+ state TEXT NOT NULL CHECK(state IN ('result','error','unknown')),
+ raw BLOB NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE UNIQUE INDEX IF NOT EXISTS one_result ON attempt(sample) WHERE state='result';
+CREATE INDEX IF NOT EXISTS attempts ON attempt(sample,id);
+CREATE TABLE IF NOT EXISTS grade(
+ id INTEGER PRIMARY KEY, result INTEGER NOT NULL REFERENCES attempt,
+ rubric TEXT NOT NULL REFERENCES snapshot, evaluator TEXT NOT NULL REFERENCES snapshot,
+ raw BLOB NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS grades ON grade(result,rubric,evaluator);
