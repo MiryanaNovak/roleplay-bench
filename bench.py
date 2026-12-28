@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+from dotenv import load_dotenv
 from pathlib import Path
 import sqlite3
 import sys
@@ -219,6 +220,7 @@ def matrix(rows):
 
 
 def main():
+    load_dotenv(Path(__file__).resolve().with_name(".env"))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default="bench.sqlite")
     commands = parser.add_subparsers(dest="cmd", required=True)
