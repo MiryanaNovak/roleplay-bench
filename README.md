@@ -1,3 +1,23 @@
+# RPBench 0.3 — generation diagnostics
+
+Upgrade from 0.2 by copying bench.py and reports.py into your project. Keep the existing database, runner and SQL files. Optional test_reports.py contains regression tests. Merge any local changes to bench.py. If installed, python-dotenv loads .env beside bench.py without replacing exported variables. No new required packages. No schema change from 0.2.
+
+    python bench.py inspect 9
+    python bench.py stats openrouter-pilot
+
+These commands read a snapshot of the local ledger. They never call OpenRouter or create grades. Inspect shows the first choice's visible response, with user text and metadata. History remains the raw audit view. The optional evaluator should use only complete responses by default. Manual grade still accepts all results.
+
+Stats reports execution states, counts and means by configuration and across all results, and identifies exceptional samples. Missing metrics are excluded from each mean. Cost sums available prices of completed samples including reused samples. Use spend for the plan's actual dispatch accounting, including retries and reservations.
+
+- Complete means visible text with no detected truncation, explicit refusal or error. This does not imply correctness.
+- Trunc means visible text and a length stop.
+- Exhaust means no visible text, a length stop and reported evidence of reasoning. This is a heuristic.
+- Empty means no visible text and insufficient evidence for exhaustion.
+- Refusal uses structured refusal or content_filter signals. A prose-only refusal can appear as complete.
+- Bad means malformed saved result data. Unknown/error attempts remain execution states and never enter the results denominator.
+
+The runner does not regenerate unusable samples automatically. Change the prompt or token budget in a newly named plan to compare against the original.
+
 # RPBench 0.2 — OpenRouter generation
 
 Python 3.10+ and PyYAML. Live execution uses a POSIX local file lock (Linux). Use a local disk. No new pip dependencies. No automatic judge yet.

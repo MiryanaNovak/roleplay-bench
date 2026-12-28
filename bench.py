@@ -2,13 +2,13 @@
 import argparse
 import hashlib
 import json
-from dotenv import load_dotenv
 from pathlib import Path
 import sqlite3
 import sys
 from contextlib import closing
 import yaml
 import runner
+import reports
 
 
 class Loader(yaml.SafeLoader):
@@ -220,11 +220,18 @@ def matrix(rows):
 
 
 def main():
-    load_dotenv(Path(__file__).resolve().with_name(".env"))
+    env = Path(__file__).resolve().with_name(".env")
+    if env.is_file():
+        try:
+            from dotenv import load_dotenv
+        except ImportError:
+            pass
+        else:
+            load_dotenv(env, override=False)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default="bench.sqlite")
     commands = parser.add_subparsers(dest="cmd", required=True)
-    for spec in ("plan file","plans","manifest name","status name","matrix name","history slot",
+    for spec in ("plan file","plans","manifest name","status name","matrix name","history slot","inspect slot","stats name",
                  "record slot file","grade name slot evaluator file","backup file","check"):
         cmd,*fields = spec.split()
         sub = commands.add_parser(cmd)
@@ -251,6 +258,11 @@ def main():
                     require(row,"Unknown plan")
                     out = json.loads(row[0])
                 case "record": out = record(db,a.slot,a.state,Path(a.file).read_bytes())
+                case "inspect" | "stats":
+                    db.execute("BEGIN")
+                    print(reports.inspect(db,a.slot) if a.cmd=="inspect"
+                          else reports.stats(db,coverage(db,a.name)))
+                    return
                 case "history": out = history(db,a.slot)
                 case "grade": out = grade(db,a.name,a.slot,load(a.evaluator),Path(a.file).read_bytes())
                 case "backup": out = backup(db,a.file)
