@@ -9,6 +9,7 @@ from contextlib import closing
 import yaml
 import runner
 import reports
+import judge
 
 
 class Loader(yaml.SafeLoader):
@@ -43,7 +44,7 @@ def connect(path):
     db.execute("PRAGMA recursive_triggers=ON")
     db.execute("PRAGMA synchronous=FULL")
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, 1, 2):
+    if version not in (0, 1, 2, 3):
         raise ValueError("Unsupported database version")
     if version == 0:
         if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
@@ -68,6 +69,18 @@ def connect(path):
                 sql += f"""CREATE TRIGGER IF NOT EXISTS protect_{table}_{action}
                 BEFORE {action} ON {table} BEGIN SELECT RAISE(ABORT,'immutable'); END;"""
         db.executescript("BEGIN IMMEDIATE;"+sql+"PRAGMA user_version=2; COMMIT;")
+    if version < 3:
+        if version == 2:
+            from uuid import uuid4
+            save = str(path)+".v2-"+uuid4().hex+".bak"
+            backup(db,save)
+            print("Pre-upgrade backup:",save,file=sys.stderr)
+        sql = Path(__file__).with_name("judge.sql").read_text()
+        for table in ("review_job","review_reply"):
+            for action in ("UPDATE","DELETE"):
+                sql += f"""CREATE TRIGGER IF NOT EXISTS protect_{table}_{action}
+                BEFORE {action} ON {table} BEGIN SELECT RAISE(ABORT,'immutable'); END;"""
+        db.executescript("BEGIN IMMEDIATE;"+sql+"PRAGMA user_version=3; COMMIT;")
     return db
 
 
@@ -181,6 +194,9 @@ def history(db, slot):
     data["grades"] = [dict(r) for r in db.execute("""SELECT g.*,e.body AS reviewer,r.body AS criteria
         FROM grade g JOIN snapshot e ON g.evaluator=e.id JOIN snapshot r ON g.rubric=r.id
         JOIN attempt a ON g.result=a.id WHERE a.sample=? ORDER BY g.id""",(slot,))]
+    data["evaluations"] = [dict(r) for r in db.execute("""SELECT j.*,p.grade,p.state,p.raw,p.http_status,
+        p.seconds,p.cost_usd,p.note FROM review_job j JOIN attempt a ON a.id=j.result
+        LEFT JOIN review_reply p ON p.job=j.id WHERE a.sample=? ORDER BY j.id""",(slot,))]
     data["requests"] = [dict(r) for r in db.execute("""SELECT d.*,r.attempt,r.http_status,r.seconds,r.cost_usd,r.note
         FROM dispatch d LEFT JOIN receipt r ON d.id=r.dispatch WHERE d.sample=? ORDER BY d.id""",(slot,))]
     return data
@@ -244,11 +260,21 @@ def main():
         if cmd=="status":
             sub.add_argument("--filter",choices=["missing","pending","ungraded","error","unknown"])
     runner.arguments(commands)
+    judge.arguments(commands)
     a = parser.parse_args()
     try:
         require(a.cmd=="plan" or Path(a.db).is_file(),"Database missing. Import a plan first.")
         with closing(connect(a.db)) as db:
             match a.cmd:
+                case "evaluate" | "scores":
+                    ev = load(a.evaluator)
+                    if a.cmd=="scores":
+                        db.execute("BEGIN")
+                        print(judge.scores(db,a,ev,canonical,Loader))
+                        return
+                    out = judge.evaluate(db,a,ev,canonical,snapshot)
+                case "recover-grades":
+                    out = judge.recover(db)
                 case "generate" | "recover" | "spend":
                     out = runner.run(db,a)
                 case "plan": out = plan(db,load(a.file))
@@ -284,7 +310,7 @@ def main():
                           "completed,",sum(bool(r["grades"]) for r in rows),"graded")
                     return
             print(json.dumps(out,indent=2,ensure_ascii=False,default=lambda b:b.decode("utf8","replace")))
-            if a.cmd=="generate" and out.get("stop"):
+            if a.cmd in ("generate","evaluate") and out.get("stop"):
                 raise SystemExit(2)
     except (ValueError,TypeError,KeyError,OSError,sqlite3.Error,yaml.YAMLError) as exc:
         parser.error(str(exc))

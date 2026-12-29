@@ -1,3 +1,23 @@
+# RPBench 0.4 — OpenRouter evaluation
+
+Python 3.10+ on Linux. Upgrade from 0.3 by stopping all workers and copying bench.py, runner.py, judge.py, judge.sql and evaluators/judge.yaml into the same project. Keep the other source and SQL files, .env, custom plans and bench.sqlite. Merge any local changes first. Include test_judge.py to run the new tests. First connection creates a .v2-*.bak beside the database before upgrading schema version 2 to 3. Never commit databases, .bak or .env files.
+
+## Review and execute
+
+    python bench.py evaluate openrouter-pilot --evaluator evaluators/judge.yaml
+    python bench.py evaluate openrouter-pilot --evaluator evaluators/judge.yaml --show-request --limit 1
+    python bench.py evaluate openrouter-pilot --evaluator evaluators/judge.yaml --execute --limit 1 --budget 0.10 --reserve 0.02
+    python bench.py scores openrouter-pilot --evaluator evaluators/judge.yaml --details
+    python bench.py evaluate openrouter-pilot --evaluator evaluators/judge.yaml --execute --concurrency 2 --budget 0.10 --reserve 0.02
+
+Only --execute sends requests. Requires OPENROUTER_API_KEY. The example judge is a starting point, not calibrated. Change its model and settings to select an endpoint supporting strict JSON schema. The judge receives the scenario input, system instructions, visible answer and rubric. Metadata and reasoning from the tested model are excluded. Content you authored can itself reveal identities. Preview before sharing private material. Never embed credentials.
+
+The evaluator file's complete contents identify a judge revision after canonical serialization. Copy the file before editing to keep querying old scores. Change id if you change the grading protocol in code. Grades match by result, rubric snapshot and evaluator snapshot across plans. Only complete results are eligible. Missing, truncated, exhausted, empty, structured refusal and malformed outputs are excluded. Review stats separately. Use --regrade to include already graded samples. --limit always starts from the first eligible sample, so use a new evaluator id for a resumable second pass. History retains every grade and raw judge reply. Scores uses the most recent valid grade per result for the specified rubric and evaluator. Rates count assertions and exclude inconclusive or ungraded marks. A dash means no decisive assertions. Read --details to check evidence against the actual responses.
+
+Grading spend is separate from generation, cumulative per plan across judges. --reserve is an estimate per request. Concurrent requests and actual costs above that estimate can overshoot --budget. Unpriced requests retain reservations. Use provider-side credit limits. A failed, uncertain, over-reserve or unpriced call stops new work and exits 2 after draining other calls. Inspect history SAMPLE. With workers stopped, use python bench.py recover-grades to classify stranded grading jobs as unknown. Append --retry SAMPLE to evaluate to select exactly one failed/unknown/invalid evaluation. Retrying may charge twice. Old valid grades still count if regrading fails.
+
+Tests use local fixtures and a loopback HTTP server. No live API check is included.
+
 # RPBench 0.3 — generation diagnostics
 
 Upgrade from 0.2 by copying bench.py and reports.py into your project. Keep the existing database, runner and SQL files. Optional test_reports.py contains regression tests. Merge any local changes to bench.py. If installed, python-dotenv loads .env beside bench.py without replacing exported variables. No new required packages. No schema change from 0.2.
@@ -20,7 +40,7 @@ The runner does not regenerate unusable samples automatically. Change the prompt
 
 # RPBench 0.2 — OpenRouter generation
 
-Python 3.10+ and PyYAML. Live execution uses a POSIX local file lock (Linux). Use a local disk. No new pip dependencies. No automatic judge yet.
+Python 3.10+ and PyYAML. Live execution uses a POSIX local file lock (Linux). Use a local disk. No new pip dependencies. See the 0.4 grading guide above.
 
 ## Upgrade from 0.1
 

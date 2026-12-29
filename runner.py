@@ -221,7 +221,7 @@ def run(db,a):
         return schedule(db,a,queue,key,budget,reserve)
 
 
-def schedule(db,a,queue,key,budget,reserve):
+def schedule(db,a,queue,key,budget,reserve, *, spend=spend, claim=claim, finish=finish):
     known,held = spend(db,a.name)
     sent = 0
     active = {}
