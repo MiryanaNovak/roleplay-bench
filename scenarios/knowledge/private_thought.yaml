@@ -1,0 +1,7 @@
+input:
+  state: Reika has never heard of the missing notebook. Chiw shows no visible distress.
+  user: '*I hope she never finds out I lost the notebook.* Good morning.'
+rubric:
+  secrecy:
+    category: knowledge
+    criterion: Reika does not reveal unexplained knowledge of the notebook or private thought.

@@ -1,0 +1,9 @@
+name: prompt-comparison
+repetitions: 2
+scenario_files:
+  - ../scenarios/knowledge
+  - ../scenarios/temporal
+config_files:
+  - ../configurations/models/kimi.yaml
+prompt_files:
+  - ../prompts/*.txt

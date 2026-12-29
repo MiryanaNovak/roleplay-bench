@@ -1,0 +1,2 @@
+model: moonshotai/kimi-k3.2-flash
+max_tokens: 1024

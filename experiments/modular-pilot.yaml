@@ -1,0 +1,8 @@
+name: modular-pilot
+repetitions: 2
+scenario_files:
+  - ../scenarios/temporal/appointment.yaml
+  - ../scenarios/knowledge/private_thought.yaml
+config_files:
+  - ../configurations/baseline.yaml
+  - ../configurations/reminder.yaml

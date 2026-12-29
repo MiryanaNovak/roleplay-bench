@@ -1,3 +1,31 @@
+# RPBench 0.5 — reusable experiment definitions
+
+Python 3.10+ and PyYAML. From 0.4, update bench.py and add modules.py, experiments/, configurations/, scenarios/, prompts/ and test_modules.py. Merge any local changes before replacing files. Keep your database and .env. No schema change or additional package. Run commands from the same directory as before, or pass --db PATH before the command.
+
+## Try it without API calls
+
+    python bench.py resolve experiments/modular-pilot.yaml
+    python bench.py plan experiments/modular-pilot.yaml
+    python bench.py matrix modular-pilot
+    python bench.py scores modular-pilot --evaluator evaluators/judge.yaml
+    python bench.py generate modular-pilot
+    python bench.py evaluate modular-pilot --evaluator evaluators/judge.yaml
+
+Resolve prints the expanded manifest after a trial import in memory. It does not open your project database, check frozen plan names against that database, or verify provider availability. Plan saves a snapshot. Generate and evaluate above are previews. No paid calls occur without --execute.
+
+The modular pilot uses the exact input and config contents of examples/openrouter.yaml, with a different plan name. An existing pilot in the same DB and shared pool should reuse all samples and matching grades, including the original exhausted sample. Spending is accounted for on the original dispatching plan. Reused data is not independent evidence.
+
+## Authoring
+
+- Keep experiment manifests directly in experiments/. The project root is the parent of that directory. For a manifest elsewhere its own folder is the root. References are relative to the file containing them, not the working directory. Use trusted definitions within the root.
+- scenario_files and config_files accept lists of relative .yaml/.yml paths, directories (recursive), or glob patterns. For example, use '../scenarios/knowledge/*.yaml' or '../scenarios/**/*.yaml'. The folder is for selection. The rubric determines each scoring category. Matching is sorted per selector, duplicate paths are deduplicated and unmatched selectors are errors.
+- Each file contains one definition. The filename stem is the default ID. An optional top-level id overrides it. IDs must be unique within their section. Inline scenarios and configs can coexist with external ones. Keep using pairs to restrict combinations.
+- Scenario files contain input and rubric. The input may use character_file, persona_file, lore_file, memory_file, state_file and user_file for text. Select either the literal field or the corresponding file. Text is read as UTF-8 with normalized line endings and exactly one final newline removed if present. No template interpolation.
+- Config files use normal inference fields with system or system_file. For a model × prompt experiment use configurations without either field, and set prompt_files in the experiment. See experiments/prompt-comparison.yaml. A config named kimi crossed with baseline.txt becomes kimi__baseline, which you can use in pairs. Identical effective combinations within a single plan are rejected to prevent double counting.
+- Example for adding a factor: copy configurations/models/kimi.yaml to a differently named model file, change the settings, then change config_files in a newly named experiment to ['../configurations/models/*.yaml']. Preview the expanded combinations before executing.
+- Every run after import uses snapshots, even if source files change or disappear. Change name to import edits or expanded globs. Use manifest NAME to inspect the saved contents. Matching effective inputs and settings reuse prior samples. A rubric change only requires fresh grading. Set a distinct pool for fresh independent samples.
+- Run python -m unittest -q against the original examples. Keep custom definitions outside the supplied example folders if running fixture tests.
+
 # RPBench 0.4 — OpenRouter evaluation
 
 Python 3.10+ on Linux. Upgrade from 0.3 by stopping all workers and copying bench.py, runner.py, judge.py, judge.sql and evaluators/judge.yaml into the same project. Keep the other source and SQL files, .env, custom plans and bench.sqlite. Merge any local changes first. Include test_judge.py to run the new tests. First connection creates a .v2-*.bak beside the database before upgrading schema version 2 to 3. Never commit databases, .bak or .env files.
@@ -103,7 +131,7 @@ Change a mark in a copy of the grade file and run grade again with that file. Hi
 
 Use --db PATH before the command to select another database. Default is bench.sqlite in your current directory. Use plans to list frozen plans and manifest NAME to recover definitions as JSON. Edit a copy of examples/pilot.yaml and change name for each new plan. Reimporting an unchanged plan is safe. Changes to existing plan names are rejected.
 
-All inputs must be inline JSON-compatible YAML with unique string keys. Quote timestamps, dates and words such as yes or no. File paths in inputs are literal strings. Include the full effective prompts, resolved persona, model settings and builder version when relevant. Never put API keys or auth headers in the files. Data is stored locally in plaintext.
+Use JSON-compatible YAML with unique string keys. Quote timestamps, dates and words such as yes or no. Only explicit file fields described above are expanded. Include the full effective prompts, resolved persona, model settings and builder version when relevant. Never put API keys or auth headers in the files. Data is stored locally in plaintext.
 
 By default the planner crosses every scenario with every configuration. For selected pairs add a top-level field like
 

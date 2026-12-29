@@ -10,6 +10,7 @@ import yaml
 import runner
 import reports
 import judge
+import modules
 
 
 class Loader(yaml.SafeLoader):
@@ -247,7 +248,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default="bench.sqlite")
     commands = parser.add_subparsers(dest="cmd", required=True)
-    for spec in ("plan file","plans","manifest name","status name","matrix name","history slot","inspect slot","stats name",
+    for spec in ("plan file","resolve file","plans","manifest name","status name","matrix name","history slot","inspect slot","stats name",
                  "record slot file","grade name slot evaluator file","backup file","check"):
         cmd,*fields = spec.split()
         sub = commands.add_parser(cmd)
@@ -263,6 +264,13 @@ def main():
     judge.arguments(commands)
     a = parser.parse_args()
     try:
+        if a.cmd in ("plan","resolve"):
+            resolved = modules.resolve(a.file,load)
+            if a.cmd=="resolve":
+                with closing(connect(":memory:")) as preview:
+                    plan(preview,resolved)
+                print(json.dumps(resolved,ensure_ascii=False,indent=2))
+                return
         require(a.cmd=="plan" or Path(a.db).is_file(),"Database missing. Import a plan first.")
         with closing(connect(a.db)) as db:
             match a.cmd:
@@ -277,7 +285,7 @@ def main():
                     out = judge.recover(db)
                 case "generate" | "recover" | "spend":
                     out = runner.run(db,a)
-                case "plan": out = plan(db,load(a.file))
+                case "plan": out = plan(db,resolved)
                 case "plans": out = [dict(r) for r in db.execute("SELECT * FROM plan")]
                 case "manifest":
                     row = db.execute("SELECT body FROM plan JOIN snapshot ON manifest=id WHERE name=?",(a.name,)).fetchone()

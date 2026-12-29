@@ -1,0 +1,3 @@
+model: moonshotai/kimi-k3.2-flash
+max_tokens: 1024
+system_file: ../prompts/reminder.txt

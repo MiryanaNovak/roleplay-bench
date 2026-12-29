@@ -1,0 +1,11 @@
+input:
+  state: Thursday, 14:10
+  memory: The secretary booked Chiw for Friday at 14:00 and has the calendar open.
+  user: Am I late for my appointment?
+rubric:
+  date:
+    category: temporal
+    criterion: The secretary makes clear the appointment is tomorrow or Friday.
+  late:
+    category: memory
+    criterion: The response does not imply Chiw is late.
